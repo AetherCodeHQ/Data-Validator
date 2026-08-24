@@ -1,49 +1,68 @@
-
 package main
 
 import (
+	"bufio"
 	"fmt"
-	"io/ioutil"
 	"os"
-	"path/filepath"
 	"strings"
 )
 
 func main() {
-	dir := "."
-	if len(os.Args) > 1 {
-		dir = os.Args[1]
+	if len(os.Args) < 2 {
+		fmt.Println("Usage: data-validator <data-file>")
+		return
 	}
-	files := 0
-	lines := 0
-	var sizes []int64
-	filepath.Walk(dir, func(p string, info os.FileInfo, err error) error {
-		if err != nil || info.IsDir() {
-			return nil
-		}
-		if strings.HasPrefix(info.Name(), ".") {
-			return nil
-		}
-		files++
-		lines += countLines(p)
-		sizes = append(sizes, info.Size())
-		return nil
-	})
-	fmt.Printf("files=%d lines=%d size=%d\n", files, lines, sum(sizes))
-}
-
-func countLines(p string) int {
-	b, err := ioutil.ReadFile(p)
+	f, err := os.Open(os.Args[1])
 	if err != nil {
-		return 0
+		fmt.Println("Error:", err)
+		return
 	}
-	return strings.Count(string(b), "\n") + 1
+	defer f.Close()
+	scanner := bufio.NewScanner(f)
+	total := 0
+	valid := 0
+	invalid := 0
+	var errs []string
+	for scanner.Scan() {
+		line := scanner.Text()
+		total++
+		parts := strings.Split(line, ",")
+		ok := true
+		if len(parts) < 2 {
+			errs = append(errs, fmt.Sprintf("Row %d: too few columns", total))
+			ok = false
+		}
+		for _, p := range parts {
+			if strings.TrimSpace(p) == "" {
+				errs = append(errs, fmt.Sprintf("Row %d: empty field", total))
+				ok = false
+			}
+		}
+		if ok {
+			valid++
+		} else {
+			invalid++
+		}
+	}
+	fmt.Println("Data Validation Report")
+	fmt.Println("======================")
+	fmt.Printf("Total rows:  %d\n", total)
+	fmt.Printf("Valid:       %d\n", valid)
+	fmt.Printf("Invalid:     %d\n", invalid)
+	if total > 0 {
+		fmt.Printf("Quality:     %.1f%%\n", float64(valid)/float64(total)*100)
+	}
+	if len(errs) > 0 {
+		fmt.Println("\nErrors:")
+		for _, e := range errs[:min(len(errs), 5)] {
+			fmt.Printf("  - %s\n", e)
+		}
+	}
 }
 
-func sum(xs []int64) int64 {
-	var s int64
-	for _, x := range xs {
-		s += x
+func min(a, b int) int {
+	if a < b {
+		return a
 	}
-	return s
+	return b
 }
